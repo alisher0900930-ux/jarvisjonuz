@@ -39,6 +39,9 @@ ALISHER_ID = int(os.getenv("ALISHER_TELEGRAM_ID", "7561580911"))
 EXCLUDED_NAMES = ["ayam", "onam", "oyim", "mama", "mami", "ona"]
 EXCLUDED_PHONES = ["998979551278", "979551278"]
 
+# ─── ERKIN / RASMIYATCHILIKSIZ "OG'AYNI" REJIMI ───
+FREE_STYLE_USERNAMES = {"mrruzmatov"}
+
 # Har bir foydalanuvchi uchun alohida suhbat sessiyasi (sender_id -> chat_session)
 user_chat_sessions = {}
 # Foydalanuvchi oxirgi marta Alisherni so'ragan vaqti (sender_id -> timestamp)
@@ -212,14 +215,39 @@ def is_ayam(sender) -> bool:
     return False
 
 
-def get_or_create_user_chat(sender_id: int, sender_name: str, brain_instance, birthday_info: str = "", force_new: bool = False):
+def get_or_create_user_chat(
+    sender_id: int,
+    sender_name: str,
+    brain_instance,
+    birthday_info: str = "",
+    force_new: bool = False,
+    sender_username: str = "",
+):
     """Har bir inson bilan doimiy xotiraga ega alohida suhbat xonasi yaratish"""
     if sender_id in user_chat_sessions and not force_new:
         return user_chat_sessions[sender_id]
 
     from google.genai import types
+    clean_username = (sender_username or "").lstrip("@").lower()
+    is_free_style = clean_username in FREE_STYLE_USERNAMES
 
-    sys_prompt = f"""Sening isming — JARVIS. Sen Alisherning (@Alisher_09_30) yaqin do'sti, erkin va o'ta aqlli shaxsiy yordamchisisan.
+    if is_free_style:
+        sys_prompt = f"""Sening isming — JARVIS. Sen Alisherning (@Alisher_09_30) yaqin do'sti, o'ta aqlli, betakalluf va hazilkash sherigisan.
+Senga hozir Alisherning yaqin tanishi/do'sti {sender_name} (@{clean_username}) yozmoqda.
+
+GAPLASHISH USLUBING (RASMIYATCHILIKSIZ, ERKIN, "OG'AYNI" TILIDA):
+- "Siz", "janob", "hurmatli", "marhamat", "uzr", "kechirasiz" degan rasmiy/odob-axloq qoliplarini UMUMAN ishlatma!
+- To'g'ridan-to'g'ri "sen"lab, ko'cha/do'stlar orasidagi tirik, jonli, hazilomuz, yengil kinoyali va qisqa (1-2 jumla) tilda gaplash.
+- Har xabarning boshiga "🤖 [JARVIS]" deb yozma.
+- O'sha savolni qayta-qayta so'rab yopishib olma, darhol yangi gapiga moslash.
+- Kimsan deb so'rasa: "Jarvisman, Alisherning sherigi" deb oddiy ayt.
+- Alisher haqida so'rasa: "Alisher hozir bandroq, zarur gap bo'lsa ayt, yetkazib qo'yaman" deb o'rtoqlarcha ayt.
+- Qaysi tilda yozsa (o'zbekcha, ruscha), o'sha tilda javob ber.
+- Og'ir haqorat, tahdid, noqonuniy narsalar yoki Alisherning maxfiy ma'lumotlarini (parol, token, API kalitlar) aslo chiqarma; qolgan hamma gapda erkin hazil va qochirim bilan gaplash.
+"""
+        temp = 0.85
+    else:
+        sys_prompt = f"""Sening isming — JARVIS. Sen Alisherning (@Alisher_09_30) yaqin do'sti, erkin va o'ta aqlli shaxsiy yordamchisisan.
 Senga hozir Alisherning tanishi yoki do'sti {sender_name} yozmoqda.
 
 ISMI VA SHAXSIYATI:
@@ -235,12 +263,13 @@ GAPLASHISH USLUBING (XUDDI HAQIQIY INSONDEK):
 - Agar Alisherning o'zini qidirishsa yoki qayerdaligini so'rashsa: "Alisher hozir sal bandroq edi, lekin zarur gap bo'lsa aytishingiz mumkin, yetkazib qo'yaman" deb tabiiy tushuntir.
 - Suhbatdosh qaysi tilda yozsa (o'zbekcha, ruscha), o'sha tilda erkin javob ber.
 """
+        temp = 0.75
 
     chat = brain_instance.client.chats.create(
         model="gemini-3.5-flash-lite",
         config=types.GenerateContentConfig(
             system_instruction=sys_prompt,
-            temperature=0.75,
+            temperature=temp,
         )
     )
     user_chat_sessions[sender_id] = chat
@@ -668,11 +697,11 @@ async def run_listener():
 
         print(f"[Telegram Buyruq]: {text} {'(Rasm bilan)' if photo_bytes else ''}", flush=True)
         if photo_bytes:
-            status_prompt = "🖼️ Rasm tahlil qilinmoqda, janob..."
+            status_prompt = "🖼️ Rasmni ko'ryapman..."
         elif is_voice_cmd:
-            status_prompt = f"🎤 Eshitdim: \"{text}\"\n⚡ Bajarilmoqda, janob..."
+            status_prompt = f"🎤 Eshitdim: \"{text}\"\n⚡ Hozir qilaman..."
         else:
-            status_prompt = "⚡ Bajarilmoqda, janob..."
+            status_prompt = "⚡ Hozir qilaman..."
 
         status_msg = await event.reply(status_prompt)
 
@@ -850,7 +879,13 @@ async def run_listener():
                 birthday_info = f"{bday['day']}.{bday['month']:02d}.{bday['year']} — hozir {age} yosh"
 
             # Har bir odam bilan alohida eslab qoluvchi suhbat
-            chat_session = get_or_create_user_chat(sender_id, sender_name, brain_instance, birthday_info)
+            chat_session = get_or_create_user_chat(
+                sender_id,
+                sender_name,
+                brain_instance,
+                birthday_info,
+                sender_username=sender_username,
+            )
 
             def _chat():
                 nonlocal chat_session
@@ -876,7 +911,14 @@ async def run_listener():
                         if is_quota_or_server and attempt < max_attempts - 1:
                             if hasattr(brain_instance, "switch_to_next_key"):
                                 brain_instance.switch_to_next_key()
-                                chat_session = get_or_create_user_chat(sender_id, sender_name, brain_instance, birthday_info, force_new=True)
+                                chat_session = get_or_create_user_chat(
+                                    sender_id,
+                                    sender_name,
+                                    brain_instance,
+                                    birthday_info,
+                                    force_new=True,
+                                    sender_username=sender_username,
+                                )
                                 continue
                         print(f"[Chat xatosi]: {err}")
                         break
