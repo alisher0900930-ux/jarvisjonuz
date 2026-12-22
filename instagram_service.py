@@ -165,21 +165,28 @@ def _ask_gemini_text(prompt: str, temperature: float = 0.65) -> str:
     return ""
 
 
-def _generate_comment_reply(comment_text: str, username: str, post_caption: str = "") -> str:
+def _generate_comment_reply(
+    comment_text: str,
+    username: str,
+    post_caption: str = "",
+    thread_history: str = "",
+) -> str:
+    hist_block = f"\nOldingi komment suhbati (kontekstni eslab qol):\n{thread_history}\n" if thread_history else ""
     prompt = f"""Sen Alisherning dasturlashga oid Instagram sahifasini yurituvchi JARVIS sun'iy intellekt yordamchisisan.
-Foydalanuvchi (@{username}) Reels postiga komment yozdi.
+Foydalanuvchi (@{username}) Reels postiga komment (yoki javob) yozdi.
 
 Post tavsifi:
 {post_caption[:400]}
-
-Komment:
+{hist_block}
+Oxirgi komment:
 "{comment_text}"
 
 Vazifang:
-- Komment egasi qaysi tilda yozgan bo'lsa (o'zbek, rus yoki ingliz), o'sha tilda samimiy, do'stona va qisqa (1-2 jumla) javob yoz.
+- Komment egasi qaysi tilda yozgan bo'lsa (o'zbek, rus yoki ingliz), o'sha tilda samimiy, aqlli va qisqa (1-2 jumla) javob yoz.
+- Agar bu suhbatning davomi bo'lsa, oldingi gaplarni takrorlamasdan, aynan uning yangi fikriga mos davom ettirib javob ber.
 - Agar kod yoki viktorina (A/B/C) haqida so'ragan/yozgan bo'lsa, to'g'ri yoki yo'qligini xushmuomalalik bilan tushuntir.
 - Agar maqtov yoki oddiy emoji yozgan bo'lsa, qisqa rahmat aytib, qiziqishini qo'llab-quvvatla.
-- Qolip/robotcha gaplar yozma, har xil tabiiy javoblar ber.
+- Boshida @{username} deb yozishing shart emas (kod o'zi qo'shadi). Qolip/robotcha gaplar yozma.
 """
     reply = _ask_gemini_text(prompt, temperature=0.75)
     return reply[:450] if reply else "Fikringiz uchun rahmat! Yana qaysi mavzuda video tayyorlaylik?"
@@ -318,6 +325,7 @@ def _graph_poll_and_reply(state: Dict[str, Any]) -> Tuple[int, int, List[str]]:
         pass
 
     if auto_comment:
+        max_thread_replies = max(1, int(os.getenv("IG_MAX_THREAD_REPLIES", "10")))
         try:
             medias = requests.get(
                 f"{GRAPH_BASE}/{ig_user_id}/media",
@@ -326,37 +334,73 @@ def _graph_poll_and_reply(state: Dict[str, Any]) -> Tuple[int, int, List[str]]:
             ).json().get("data", [])
 
             for m in medias:
-                if c_replies >= 5:
+                if c_replies >= 10:
                     break
                 comments = requests.get(
                     f"{GRAPH_BASE}/{m['id']}/comments",
-                    params={"fields": "id,text,username,replies{id,username}", "limit": 20, "access_token": token},
+                    params={"fields": "id,text,username,timestamp,replies{id,text,username,timestamp}", "limit": 20, "access_token": token},
                     timeout=20,
                 ).json().get("data", [])
 
                 for cm in comments:
-                    if c_replies >= 5:
+                    if c_replies >= 10:
                         break
                     cid = str(cm.get("id", ""))
                     uname = (cm.get("username") or "").lower()
                     ctext = (cm.get("text") or "").strip()
-                    if not cid or not ctext or (my_username and uname == my_username):
-                        continue
-                    if cid in state["replied_comment_ids"]:
-                        continue
-                    existing_replies = cm.get("replies", {}).get("data", [])
-                    if any((rp.get("username") or "").lower() == my_username for rp in existing_replies if my_username):
-                        state["replied_comment_ids"].append(cid)
+                    if not cid or not ctext:
                         continue
 
-                    reply_txt = _generate_comment_reply(ctext, uname or "do'st", m.get("caption", ""))
+                    existing_replies = sorted(
+                        cm.get("replies", {}).get("data", []),
+                        key=lambda x: x.get("timestamp", ""),
+                    )
+
+                    if not existing_replies:
+                        if (my_username and uname == my_username) or cid in state["replied_comment_ids"]:
+                            continue
+                        target_id = cid
+                        target_text = ctext
+                        target_user = uname or "do'st"
+                        thread_hist = ""
+                    else:
+                        my_reply_count = sum(
+                            1 for rp in existing_replies
+                            if my_username and (rp.get("username") or "").lower() == my_username
+                        )
+                        last_rp = existing_replies[-1]
+                        last_id = str(last_rp.get("id", ""))
+                        last_user = (last_rp.get("username") or "").lower()
+                        last_text = (last_rp.get("text") or "").strip()
+                        if not last_id or not last_text:
+                            continue
+                        if my_username and last_user == my_username:
+                            continue
+                        if last_id in state["replied_comment_ids"] or my_reply_count >= max_thread_replies:
+                            continue
+                        hist_lines = [f"@{uname or 'user'}: {ctext}"]
+                        for rp in existing_replies[-8:]:
+                            hist_lines.append(f"@{rp.get('username') or 'user'}: {(rp.get('text') or '').strip()}")
+                        target_id = last_id
+                        target_text = last_text
+                        target_user = last_user or "do'st"
+                        thread_hist = "\n".join(hist_lines)
+
+                    reply_txt = _generate_comment_reply(
+                        target_text,
+                        target_user,
+                        m.get("caption", ""),
+                        thread_history=thread_hist,
+                    )
+                    if thread_hist and target_user and not reply_txt.lstrip().startswith(f"@{target_user}"):
+                        reply_txt = f"@{target_user} {reply_txt}"
                     res = requests.post(
                         f"{GRAPH_BASE}/{cid}/replies",
-                        data={"message": reply_txt, "access_token": token},
+                        data={"message": reply_txt[:450], "access_token": token},
                         timeout=20,
                     ).json()
                     if "id" in res:
-                        state["replied_comment_ids"].append(cid)
+                        state["replied_comment_ids"].append(target_id)
                         c_replies += 1
                         time.sleep(random.uniform(1.5, 3.5))
         except Exception as ce:
@@ -572,9 +616,29 @@ def _instagrapi_poll_and_reply(state: Dict[str, Any]) -> Tuple[int, int, List[st
 
     if auto_dm:
         try:
-            threads = cl.direct_threads(amount=10)
-            for th in threads:
-                if dm_replies >= 5:
+            # Primary inbox + Message Requests (begona obunachilardan kelgan so'rovlar)
+            seen_th_ids = set()
+            all_threads = []
+            try:
+                for th in (cl.direct_threads(amount=10) or []):
+                    tid = str(th.id)
+                    if tid not in seen_th_ids:
+                        seen_th_ids.add(tid)
+                        all_threads.append((th, False))
+            except Exception as ie:
+                log.warning(f"[instagrapi primary DM xatosi]: {ie}")
+
+            try:
+                for th in (cl.direct_pending_inbox(amount=10) or []):
+                    tid = str(th.id)
+                    if tid not in seen_th_ids:
+                        seen_th_ids.add(tid)
+                        all_threads.append((th, True))
+            except Exception as pe:
+                log.warning(f"[instagrapi pending DM xatosi]: {pe}")
+
+            for th, is_pending in all_threads:
+                if dm_replies >= 10:
                     break
                 if not getattr(th, "messages", None):
                     continue
@@ -593,7 +657,25 @@ def _instagrapi_poll_and_reply(state: Dict[str, Any]) -> Tuple[int, int, List[st
 
                 th_id = str(th.id)
                 conv_hist = state.setdefault("dm_conversations", {}).setdefault(th_id, [])
-                conv_hist.append({"role": "user", "text": mtext})
+                # Render qayta ishga tushganda suhbat tarixini Instagramning o'zidan tiklash
+                if not conv_hist:
+                    for old_m in reversed(th.messages[:10]):
+                        old_t = (getattr(old_m, "text", None) or "").strip()
+                        if not old_t:
+                            continue
+                        old_role = "assistant" if str(getattr(old_m, "user_id", "")) == my_uid else "user"
+                        conv_hist.append({"role": old_role, "text": old_t})
+                if not conv_hist or conv_hist[-1].get("text") != mtext or conv_hist[-1].get("role") != "user":
+                    conv_hist.append({"role": "user", "text": mtext})
+
+                if is_pending:
+                    try:
+                        print(f"[IG DM] Message Request tasdiqlanmoqda: @{sender_name}...", flush=True)
+                        cl.direct_pending_approve(th.id)
+                    except Exception as ae:
+                        log.warning(f"[instagrapi approve xatosi]: {ae}")
+
+                print(f"[IG DM] @{sender_name} xabariga javob yozilmoqda...", flush=True)
                 reply_txt, notify = _generate_dm_reply(mtext, sender_name, conv_hist)
 
                 cl.direct_answer(th.id, reply_txt)
@@ -601,6 +683,7 @@ def _instagrapi_poll_and_reply(state: Dict[str, Any]) -> Tuple[int, int, List[st
                 state["dm_conversations"][th_id] = conv_hist[-12:]
                 state["replied_dm_ids"].append(mid)
                 dm_replies += 1
+                print(f"[IG DM] @{sender_name} ga javob yuborildi!", flush=True)
 
                 if notify:
                     alerts.append(
@@ -608,36 +691,97 @@ def _instagrapi_poll_and_reply(state: Dict[str, Any]) -> Tuple[int, int, List[st
                     )
                 time.sleep(random.uniform(2.5, 5.0))
         except Exception as de:
+            print(f"[IG DM] Xatolik: {de}", flush=True)
             log.warning(f"[instagrapi DM xatosi]: {de}")
             if "login_required" in str(de).lower():
                 _reset_instagrapi_cache()
 
     if auto_comment:
+        max_thread_replies = max(1, int(os.getenv("IG_MAX_THREAD_REPLIES", "10")))
         try:
             medias = cl.user_medias(cl.user_id, amount=5)
             for m in medias:
-                if c_replies >= 5:
+                if c_replies >= 10:
                     break
                 comments = cl.media_comments(m.id, amount=20)
                 caption_txt = getattr(m, "caption_text", "") or ""
                 for cm in comments:
-                    if c_replies >= 5:
+                    if c_replies >= 10:
                         break
                     cid = str(getattr(cm, "pk", ""))
                     c_user = getattr(cm, "user", None)
                     c_uid = str(getattr(c_user, "pk", "")) if c_user else ""
                     uname = getattr(c_user, "username", "do'st") if c_user else "do'st"
                     ctext = (getattr(cm, "text", None) or "").strip()
-
-                    if not cid or not ctext or c_uid == my_uid or cid in state["replied_comment_ids"]:
+                    if not cid or not ctext:
                         continue
 
-                    reply_txt = _generate_comment_reply(ctext, uname, caption_txt)
-                    cl.media_comment(m.id, reply_txt, replied_to_comment_id=cm.pk)
-                    state["replied_comment_ids"].append(cid)
+                    # Ichki javoblarni (thread replies) ham olish — davomiy suhbat uchun!
+                    child_replies = []
+                    try:
+                        child_replies = cl.media_comment_replies(m.id, cm.pk, amount=20) or []
+                    except Exception as re_err:
+                        log.warning(f"[instagrapi comment replies xatosi ({cid})]: {re_err}")
+
+                    if child_replies:
+                        child_replies.sort(
+                            key=lambda x: str(getattr(x, "created_at_utc", "") or getattr(x, "pk", ""))
+                        )
+
+                    if not child_replies:
+                        if c_uid == my_uid or cid in state["replied_comment_ids"]:
+                            continue
+                        target_id = cid
+                        target_user = uname
+                        target_text = ctext
+                        thread_hist = ""
+                    else:
+                        my_reply_count = sum(
+                            1 for rp in child_replies
+                            if str(getattr(getattr(rp, "user", None), "pk", "")) == my_uid
+                        )
+                        last_rp = child_replies[-1]
+                        last_id = str(getattr(last_rp, "pk", ""))
+                        last_user_obj = getattr(last_rp, "user", None)
+                        last_uid = str(getattr(last_user_obj, "pk", "")) if last_user_obj else ""
+                        last_uname = getattr(last_user_obj, "username", "do'st") if last_user_obj else "do'st"
+                        last_text = (getattr(last_rp, "text", None) or "").strip()
+
+                        if not last_id or not last_text:
+                            continue
+                        # Oxirgi javob o'zimizniki bo'lsa — qayta yozmaymiz (Render restartdan keyin ham!)
+                        if last_uid == my_uid:
+                            continue
+                        if last_id in state["replied_comment_ids"] or my_reply_count >= max_thread_replies:
+                            continue
+
+                        hist_lines = [f"@{uname}: {ctext}"]
+                        for rp in child_replies[-8:]:
+                            r_u = getattr(getattr(rp, "user", None), "username", "user")
+                            r_t = (getattr(rp, "text", None) or "").strip()
+                            if r_t:
+                                hist_lines.append(f"@{r_u}: {r_t}")
+                        target_id = last_id
+                        target_user = last_uname
+                        target_text = last_text
+                        thread_hist = "\n".join(hist_lines)
+
+                    print(f"[IG COMMENT] @{target_user} kommentiga javob yozilmoqda (thread={cid})...", flush=True)
+                    reply_txt = _generate_comment_reply(
+                        target_text,
+                        target_user,
+                        caption_txt,
+                        thread_history=thread_hist,
+                    )
+                    if thread_hist and target_user and not reply_txt.lstrip().startswith(f"@{target_user}"):
+                        reply_txt = f"@{target_user} {reply_txt}"
+                    cl.media_comment(m.id, reply_txt[:450], replied_to_comment_id=cm.pk)
+                    state["replied_comment_ids"].append(target_id)
                     c_replies += 1
+                    print(f"[IG COMMENT] @{target_user} ga javob yuborildi!", flush=True)
                     time.sleep(random.uniform(2.5, 5.0))
         except Exception as ce:
+            print(f"[IG COMMENT] Xatolik: {ce}", flush=True)
             log.warning(f"[instagrapi comment xatosi]: {ce}")
 
     return dm_replies, c_replies, alerts
