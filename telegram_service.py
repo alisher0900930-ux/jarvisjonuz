@@ -17,7 +17,14 @@ from dotenv import load_dotenv
 
 if sys.platform == "win32":
     try:
-        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
+        sys.stderr.reconfigure(encoding="utf-8", line_buffering=True)
+    except Exception:
+        pass
+else:
+    try:
+        sys.stdout.reconfigure(line_buffering=True)
+        sys.stderr.reconfigure(line_buffering=True)
     except Exception:
         pass
 
@@ -533,7 +540,7 @@ async def run_listener():
     def _request_shutdown():
         stop_event.set()
         if client.is_connected():
-            asyncio.create_task(client.disconnect())
+            asyncio.ensure_future(client.disconnect())
 
     # Serverda to'xtatish (SIGTERM/SIGINT) signallarini toza ushlab olish
     try:
@@ -659,7 +666,7 @@ async def run_listener():
         if text.startswith("⚡") or text.startswith("🤖") or text.startswith("📩") or text.startswith("💬") or text.startswith("📞") or "KIRUVCHI QO'NG'IROQ" in text:
             return
 
-        print(f"[Telegram Buyruq]: {text} {'(Rasm bilan)' if photo_bytes else ''}")
+        print(f"[Telegram Buyruq]: {text} {'(Rasm bilan)' if photo_bytes else ''}", flush=True)
         if photo_bytes:
             status_prompt = "🖼️ Rasm tahlil qilinmoqda, janob..."
         elif is_voice_cmd:
@@ -679,7 +686,10 @@ async def run_listener():
             old_ig_mtime = ig_video_path.stat().st_mtime if ig_video_path.exists() else 0
 
             loop = asyncio.get_event_loop()
-            response = await loop.run_in_executor(None, lambda: brain.ask_jarvis(text, image_bytes=photo_bytes))
+            response = await asyncio.wait_for(
+                loop.run_in_executor(None, lambda: brain.ask_jarvis(text, image_bytes=photo_bytes)),
+                timeout=180,
+            )
 
             reply_text = f"🤖 [JARVIS]:\n{response}"
             await status_msg.edit(reply_text[:4000])

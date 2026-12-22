@@ -466,22 +466,29 @@ def _get_instagrapi_client():
         # 1. Mavjud IG_SESSION_JSON yoki ig_session.json ni tekshirish
         if session_loaded and cl.user_id:
             try:
+                print("[IG] Saqlangan sessiya tekshirilmoqda...", flush=True)
                 cl.get_timeline_feed()
                 logged_in = True
+                print("[IG] Saqlangan sessiya bilan muvaffaqiyatli ulandi!", flush=True)
             except LoginRequired:
+                print("[IG] Saqlangan sessiya eskirgan, yangilanmoqda...", flush=True)
                 log.warning("Saqlangan Instagram sessiyasi eskirgan, yangilanmoqda...")
             except Exception as se:
+                print(f"[IG] Session tekshirishda xato: {se}", flush=True)
                 log.warning(f"Session tekshirishda ogohlantirish: {se}")
 
         # 2. Brauzerdan olingan IG_SESSIONID orqali kirish (USDID/checkpoint cheklovisiz)
         if not logged_in and sessionid:
             try:
+                print("[IG] IG_SESSIONID orqali ulanilmoqda...", flush=True)
                 cl = Client()
                 cl.delay_range = [2, 5]
                 cl.login_by_sessionid(sessionid)
                 logged_in = True
+                print("[IG] IG_SESSIONID orqali muvaffaqiyatli ulandi!", flush=True)
                 log.info("Instagram IG_SESSIONID orqali muvaffaqiyatli ulandi.")
             except Exception as sid_err:
+                print(f"[IG] IG_SESSIONID xatosi: {sid_err}", flush=True)
                 log.warning(f"IG_SESSIONID orqali kirishda xato: {sid_err}")
                 if not (username and password):
                     raise RuntimeError(
@@ -783,8 +790,11 @@ def get_status_report() -> str:
             lines.append(f"🔗 Havola: {last_post['permalink']}")
         if last_post.get("error"):
             lines.append(f"⚠️ Oxirgi xabar: `{last_post['error'][:200]}`")
-    elif history.get("posts"):
-        lines.append(f"\n📚 Yaratilgan videolar tarixi: {len(history['posts'])} ta")
+    else:
+        if history.get("posts"):
+            lines.append(f"\n📚 Yaratilgan videolar tarixi: {len(history['posts'])} ta")
+        if state.get("last_error"):
+            lines.append(f"\n⚠️ Oxirgi xatolik: `{state['last_error'][:250]}`")
 
     return "\n".join(lines)
 
@@ -848,6 +858,8 @@ async def run_instagram_monitor_loop(tg_client, me, alisher_id: int):
     """
     global _last_alert_time
     await asyncio.sleep(20)
+    backends = get_active_backends()
+    print(f"📸 [INSTAGRAM MONITOR] Ishga tushdi. Faol rejimlar: {backends or 'yoq'}", flush=True)
     log.info("📸 [INSTAGRAM MONITOR] DM va komment kuzatuv xizmati ishga tushdi.")
 
     while True:
