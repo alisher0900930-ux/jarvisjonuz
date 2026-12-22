@@ -1,0 +1,63 @@
+{
+    "uuids": {
+        "phone_id": "c4514b94-512e-4b4a-a374-0f1d74e5d1ce",
+        "uuid": "1447179a-688c-4c4f-a84b-3e8c44a83204",
+        "client_session_id": "5ae7e5fe-16c5-445d-94b5-03938c6453ff",
+        "advertising_id": "6e0ed50c-d181-46ef-b52e-4c6c3886af95",
+        "android_device_id": "android-2fdea462832f12b1",
+        "request_id": "78aa97f8-016b-4d94-877f-7175dc98a429",
+        "tray_session_id": "3514c1a4-a06c-4a28-97d3-df24bdbcfe05"
+    },
+    "mid": null,
+    "ig_u_rur": null,
+    "ig_www_claim": null,
+    "authorization_data": {
+        "ds_user_id": "63626149771",
+        "sessionid": "63626149771:bT16AmR0jMPXT3:15:AYkAm321CWYNlHeB1XltR5vr8YvJS3dBaVei-JuU4g",
+        "should_use_header_over_cookies": true
+    },
+    "cookies": {
+        "sessionid": "63626149771:bT16AmR0jMPXT3:15:AYkAm321CWYNlHeB1XltR5vr8YvJS3dBaVei-JuU4g",
+        "ds_user_id": "63626149771",
+        "rur": "CLN%2C63626149771%2C1799043028%3A01ff8367382db14ba75b189b45e579ff2b97617481334b1c4c14000b4fc4c4cbbd57d615"
+    },
+    "last_login": null,
+    "device_settings": {
+        "android_version": 34,
+        "android_release": "14",
+        "dpi": "480dpi",
+        "resolution": "1344x2992",
+        "manufacturer": "Google/google",
+        "device": "husky",
+        "model": "Pixel 8 Pro",
+        "cpu": "husky",
+        "app_version": "449.0.0.52.84",
+        "version_code": "1079242191",
+        "bloks_versioning_id": "799db3e387d7a21a19c72918b8698b6cd28a1516ade363792c100ed45a0f9f0b"
+    },
+    "user_agent": "Instagram 449.0.0.52.84 Android (34/14; 480dpi; 1344x2992; Google/google; Pixel 8 Pro; husky; husky; en_US; 1079242191)",
+    "country": "US",
+    "country_code": 1,
+    "locale": "en_US",
+    "timezone_offset": -14400,
+    "timezone_name": "GMT-04:00",
+    "push_disabled": true,
+    "request_timeout": 1,
+    "public_request_retries_count": 3,
+    "public_request_retries_timeout": 2,
+    "session_retry_total": 3,
+    "session_retry_backoff_factor": 2,
+    "session_retry_statuses": [
+        429,
+        500,
+        502,
+        503,
+        504
+    ],
+    "public_transport": "requests",
+    "public_user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_13_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/11.1.2 Safari/605.1.15",
+    "public_graphql_user_agent": "Instagram 273.0.0.16.70 (iPhone15,2; iOS 17_5_1; en_US; en-US; scale=3.00; 1290x2796; 470085518)",
+    "private_transport": "curl",
+    "public_transport_impersonate": "chrome136",
+    "tls_verify": true
+}

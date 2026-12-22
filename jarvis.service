@@ -1,0 +1,18 @@
+[Unit]
+Description=JARVIS AI Telegram Assistant (24/7 Service)
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/jarvis
+Environment=PYTHONUNBUFFERED=1
+Environment=TZ=Asia/Tashkent
+ExecStart=/root/jarvis/venv/bin/python telegram_service.py
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

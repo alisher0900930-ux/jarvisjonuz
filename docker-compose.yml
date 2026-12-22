@@ -1,0 +1,16 @@
+services:
+  jarvis-bot:
+    build: .
+    container_name: jarvis_service
+    restart: unless-stopped
+    init: true
+    environment:
+      - TZ=Asia/Tashkent
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./jarvis_memory.json:/app/jarvis_memory.json
+      - ./jarvis_tasks.json:/app/jarvis_tasks.json
+      - ./jarvis_user.session:/app/jarvis_user.session
+      - ./logs:/app/logs
+    env_file:
+      - .env

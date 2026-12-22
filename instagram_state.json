@@ -1,0 +1,12 @@
+{
+  "replied_comment_ids": [],
+  "replied_dm_ids": [],
+  "dm_conversations": {},
+  "last_post_result": {},
+  "last_error": "",
+  "stats": {
+    "posts": 0,
+    "dm_replies": 0,
+    "comment_replies": 0
+  }
+}

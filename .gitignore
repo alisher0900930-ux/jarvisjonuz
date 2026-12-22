@@ -1,0 +1,38 @@
+# Environment & Maxfiy kalitlar
+.env
+.env.local
+
+# Telegram sessiyalari (Xavfsizlik uchun)
+*.session
+*.session-journal
+telegram_auth_state.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+
+# Vaqtinchalik audio va rasm fayllari
+logs/
+*.log
+*.png
+*.mp3
+*.ogg
+avatar_set.done
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Instagram sessiyasi va yaratilgan videolar
+ig_session.json
+instagram_state.json
+instagram_history.json
+generated_videos/
+*.mp4
+*.wav

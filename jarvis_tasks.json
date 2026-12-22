@@ -1,0 +1,52 @@
+{
+  "tasks": [
+    {
+      "id": "sheerid_checkin_0750",
+      "title": "@sheeridverifier_bot kunlik /checkin",
+      "type": "checkin",
+      "time": "07:50",
+      "target": "@sheeridverifier_bot",
+      "message": "/checkin",
+      "enabled": true,
+      "last_run_date": "",
+      "last_run_time": ""
+    },
+    {
+      "id": "chat_report_0800",
+      "title": "Ertalabki suhbatlar hisoboti",
+      "type": "chat_report",
+      "time": "08:00",
+      "enabled": true,
+      "last_run_date": "",
+      "last_run_time": ""
+    },
+    {
+      "id": "chat_report_1600",
+      "title": "Kunduzgi suhbatlar hisoboti",
+      "type": "chat_report",
+      "time": "16:00",
+      "enabled": true,
+      "last_run_date": "",
+      "last_run_time": ""
+    },
+    {
+      "id": "chat_report_1817",
+      "title": "Kechki suhbatlar hisoboti",
+      "type": "chat_report",
+      "time": "18:17",
+      "enabled": true,
+      "last_run_date": "",
+      "last_run_time": ""
+    },
+    {
+      "id": "instagram_daily_video_1900",
+      "title": "Kunlik dasturlash Instagram Reels videosi",
+      "type": "instagram_daily_video",
+      "time": "19:00",
+      "enabled": true,
+      "last_run_date": "",
+      "last_run_time": ""
+    }
+  ],
+  "last_report_timestamp": 1794142588.7899454
+}
