@@ -648,6 +648,7 @@ def create_and_publish_daily_video(
     2. Agar Instagram ulangan bo'lsa va publish=True bo'lsa — joylaydi.
     3. Natija ma'lumotlarini qaytaradi (Telegramga yuborish uchun ham tayyor).
     """
+    print("[IG] Video yaratish va joylash jarayoni boshlandi...", flush=True)
     gen = instagram_video.generate_programming_reel(custom_topic=topic, video_format=video_format)
     video_path = gen["video_path"]
     cover_path = gen["cover_path"]
@@ -656,6 +657,7 @@ def create_and_publish_daily_video(
 
     state = _load_state()
     backends = get_active_backends() if publish else []
+    print(f"[IG] Faol backendlar: {backends or 'yoq'}", flush=True)
 
     published = False
     used_mode = "telegram_only"
@@ -666,6 +668,7 @@ def create_and_publish_daily_video(
     if publish and backends:
         for b in backends:
             try:
+                print(f"[IG] '{b}' orqali Instagramga yuklanmoqda...", flush=True)
                 if b == "graph":
                     pub_res = _graph_publish_reel(video_path, cover_path, caption)
                 else:
@@ -675,12 +678,14 @@ def create_and_publish_daily_video(
                 used_mode = pub_res.get("mode", b)
                 media_id = pub_res.get("media_id", "")
                 permalink = pub_res.get("permalink", "")
+                print(f"[IG] MUVAFFAQIYATLI JOYLANDI ({used_mode}): {permalink or media_id}", flush=True)
                 state["last_error"] = ""
                 state.setdefault("stats", {"posts": 0, "dm_replies": 0, "comment_replies": 0})
                 state["stats"]["posts"] = state["stats"].get("posts", 0) + 1
                 break
             except Exception as e:
                 err_msg = f"{b}: {e}"
+                print(f"[IG] JOYLASH XATOSI ({b}): {e}", flush=True)
                 log.error(f"Instagram joylash xatosi ({b}): {e}")
                 errors.append(err_msg)
                 state["last_error"] = err_msg

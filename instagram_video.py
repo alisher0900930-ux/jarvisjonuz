@@ -13,6 +13,7 @@ Render Free Tier (512 MB RAM) va Windows uchun optimallashtirilgan:
 import ast
 import asyncio
 import datetime
+import gc
 import hashlib
 import json
 import math
@@ -538,12 +539,13 @@ def _convert_to_wav(input_path: Path, output_wav: Path, ffmpeg_exe: str) -> floa
     """Audio faylni standart 44.1kHz stereo WAV ga aylantirib, aniq davomiyligini qaytarish."""
     subprocess.run(
         [
-            ffmpeg_exe, "-y", "-i", str(input_path),
+            ffmpeg_exe, "-y", "-loglevel", "error", "-nostats", "-i", str(input_path),
             "-ar", str(SAMPLE_RATE), "-ac", "2", "-c:a", "pcm_s16le",
             str(output_wav),
         ],
         check=True,
         capture_output=True,
+        timeout=60,
     )
     with wave.open(str(output_wav), "rb") as wf:
         frames = wf.getnframes()
@@ -554,7 +556,7 @@ def _convert_to_wav(input_path: Path, output_wav: Path, ffmpeg_exe: str) -> floa
 async def _synthesize_edge_tts(text: str, out_mp3: Path) -> bool:
     import edge_tts
     comm = edge_tts.Communicate(text, "uz-UZ-SardorNeural", rate="+6%", pitch="-4Hz")
-    await comm.save(str(out_mp3))
+    await asyncio.wait_for(comm.save(str(out_mp3)), timeout=25)
     return out_mp3.exists() and out_mp3.stat().st_size > 200
 
 
@@ -759,12 +761,15 @@ def _assemble_audio_timeline(
     )
 
     mixed = np.clip(voice_track + bed, -32767, 32767).astype(np.int16)
+    del hook_arr, body_arr, outro_arr, bed, voice_track
     final_wav = work_dir / "final_audio.wav"
     with wave.open(str(final_wav), "wb") as wf:
         wf.setnchannels(2)
         wf.setsampwidth(2)
         wf.setframerate(SAMPLE_RATE)
         wf.writeframes(mixed.tobytes())
+    del mixed
+    gc.collect()
 
     # Subtitr bo'laklarini vaqt bilan taqsimlash
     subtitles = []
@@ -1166,6 +1171,7 @@ def generate_programming_reel(
     VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
     ffmpeg_exe = get_ffmpeg_exe()
 
+    print("[IG VIDEO] 1/4 Mavzu va ssenariy tayyorlanmoqda...", flush=True)
     topic_data = generate_programming_topic(custom_topic=custom_topic, video_format=video_format)
     stamp = datetime.datetime.now(TZ_TASHKENT).strftime("%Y%m%d_%H%M%S")
     work_dir = VIDEOS_DIR / f"work_{stamp}"
@@ -1175,9 +1181,9 @@ def generate_programming_reel(
     out_cover = VIDEOS_DIR / f"cover_{stamp}.jpg"
 
     try:
+        print(f"[IG VIDEO] 2/4 Ovoz va musiqa tayyorlanmoqda ({topic_data['title']})...", flush=True)
         timeline = _assemble_audio_timeline(topic_data, work_dir, ffmpeg_exe)
         total_dur = timeline["total_dur"]
-        total_frames = max(1, int(round(total_dur * FPS)))
 
         code_lines = _tokenize_code(topic_data["code"], topic_data["language"])
         total_code_chars = sum(sum(len(seg[0]) for seg in ln) for ln in code_lines)
@@ -1199,120 +1205,168 @@ def generate_programming_reel(
             progress_frac=0.0,
         )
         cover_img.save(out_cover, format="JPEG", quality=92)
+        del cover_img
         shutil.copy2(out_cover, LATEST_COVER_PATH)
 
-        # FFmpeg jarayonini ishga tushirib, kadrlarni oqim (pipe) orqali uzatish
+        # Render Free Tier (512 MB RAM, 0.1 CPU) uchun kam xotirali va deadlocksiz
+        # ffmpeg concat demuxer: faqat o'zgargan noyob slaydlar saqlanadi!
+        print(f"[IG VIDEO] 3/4 Slaydlar yig'ilmoqda ({total_dur:.1f}s)...", flush=True)
+        is_quiz = topic_data["format"] == "quiz"
+        t_hook_end = timeline["t_hook_end"]
+        t_body_start = timeline["t_body_start"]
+        t_body_end = timeline["t_body_end"]
+        type_start = timeline["t_hook_start"] + 0.4
+        type_end = max(type_start + 2.0, t_body_start + (t_body_end - t_body_start) * 0.65)
+
+        # Muhim vaqt nuqtalarini yig'ish (har 0.5s + subtitr + taymer + kod chiqish nuqtalari)
+        pts = {0.0, round(total_dur, 3)}
+        cur = 0.5
+        while cur < total_dur:
+            pts.add(round(cur, 3))
+            cur += 0.5
+        for s_t, e_t, _ in timeline["subtitles"]:
+            pts.add(round(max(0.0, min(total_dur, s_t)), 3))
+            pts.add(round(max(0.0, min(total_dur, e_t)), 3))
+        if is_quiz:
+            pts.add(round(t_hook_end, 3))
+            pts.add(round(t_body_start, 3))
+            for sec in range(1, 6):
+                tk = t_hook_end + sec
+                if tk < t_body_start:
+                    pts.add(round(tk, 3))
+        else:
+            pts.add(round(min(total_dur, type_start), 3))
+            pts.add(round(min(total_dur, type_end), 3))
+
+        sorted_pts = sorted(pts)
+        slides_txt_lines = ["ffconcat version 1.0"]
+        last_key = None
+        last_slide_name = ""
+        slide_idx = 0
+
+        for i in range(len(sorted_pts) - 1):
+            t0 = sorted_pts[i]
+            t1 = sorted_pts[i + 1]
+            dur = t1 - t0
+            if dur <= 0.02:
+                continue
+            t = t0
+
+            if is_quiz:
+                vis_chars = total_code_chars
+                show_cursor = False
+                show_out = False
+                if t < t_hook_end:
+                    cd_rem = None
+                    cd_frac = 0.0
+                    revealed = False
+                elif t < t_body_start:
+                    rem_f = max(0.0, t_body_start - t)
+                    cd_rem = max(1, min(5, math.ceil(rem_f)))
+                    cd_frac = rem_f / max(0.1, (t_body_start - t_hook_end))
+                    revealed = False
+                else:
+                    cd_rem = None
+                    cd_frac = 0.0
+                    revealed = True
+            else:
+                if t <= type_start:
+                    vis_chars = 0
+                elif t >= type_end:
+                    vis_chars = total_code_chars
+                else:
+                    frac = (t - type_start) / (type_end - type_start)
+                    # Qadam-baqadam yengil animatsiya (~12-18 noyob slayd)
+                    vis_chars = max(1, min(total_code_chars, int(round(total_code_chars * frac / 8.0) * 8)))
+                show_cursor = (vis_chars < total_code_chars) and (i % 2 == 0)
+                show_out = t >= type_end
+                cd_rem = None
+                cd_frac = 0.0
+                revealed = False
+
+            sub_txt = _find_active_subtitle(timeline["subtitles"], t + min(0.05, dur / 2.0))
+            progress_step = int((t / total_dur) * 20)
+            cd_bucket = int(cd_frac * 5) if cd_rem is not None else -1
+            state_key = (vis_chars, show_cursor, show_out, cd_rem, cd_bucket, revealed, sub_txt, progress_step)
+
+            if state_key != last_key:
+                last_slide_name = f"slide_{slide_idx:03d}.jpg"
+                slide_idx += 1
+                frame = _render_frame(
+                    base_img=base_img,
+                    editor_top=editor_top,
+                    topic_data=topic_data,
+                    code_lines=code_lines,
+                    visible_chars=vis_chars,
+                    show_cursor=show_cursor,
+                    show_output=show_out,
+                    countdown_remaining=cd_rem,
+                    countdown_frac=cd_frac,
+                    quiz_revealed=revealed,
+                    subtitle_text=sub_txt,
+                    progress_frac=t / total_dur,
+                )
+                frame.save(work_dir / last_slide_name, format="JPEG", quality=90)
+                del frame
+                last_key = state_key
+
+            slides_txt_lines.append(f"file '{last_slide_name}'")
+            slides_txt_lines.append(f"duration {dur:.3f}")
+
+        if last_slide_name:
+            slides_txt_lines.append(f"file '{last_slide_name}'")
+
+        del base_img
+        gc.collect()
+
+        slides_file = work_dir / "slides.txt"
+        slides_file.write_text("\n".join(slides_txt_lines) + "\n", encoding="utf-8")
+
+        ffmpeg_log = work_dir / "ffmpeg.log"
         cmd = [
             ffmpeg_exe, "-y",
-            "-f", "rawvideo",
-            "-vcodec", "rawvideo",
-            "-pix_fmt", "rgb24",
-            "-s", f"{WIDTH}x{HEIGHT}",
-            "-r", str(FPS),
-            "-i", "pipe:0",
-            "-i", str(timeline["audio_path"]),
+            "-loglevel", "error",
+            "-nostats",
+            "-f", "concat",
+            "-safe", "0",
+            "-i", str(slides_file.name),
+            "-i", str(timeline["audio_path"].name),
+            "-vf", "scale=in_range=full:out_range=limited,format=yuv420p",
             "-c:v", "libx264",
-            "-profile:v", "high",
+            "-preset", "ultrafast",
+            "-tune", "stillimage",
+            "-profile:v", "main",
             "-level", "4.0",
             "-pix_fmt", "yuv420p",
-            "-preset", "veryfast",
-            "-crf", "23",
-            "-threads", "2",
+            "-color_range", "tv",
+            "-colorspace", "bt709",
+            "-color_primaries", "bt709",
+            "-color_trc", "bt709",
+            "-r", "24",
+            "-threads", "1",
+            "-x264-params", "sync-lookahead=0:rc-lookahead=0:bframes=0:ref=1",
             "-c:a", "aac",
             "-b:a", "128k",
             "-ar", str(SAMPLE_RATE),
             "-ac", "2",
             "-movflags", "+faststart",
             "-shortest",
-            str(out_video),
+            str(out_video.resolve()),
         ]
 
-        log.info(f"Reels video yig'ilmoqda ({total_dur:.1f}s, {total_frames} kadr)...")
-        proc = subprocess.Popen(
-            cmd,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-        )
+        print(f"[IG VIDEO] 4/4 ffmpeg kodlash ({slide_idx} slayd, {total_dur:.1f}s)...", flush=True)
+        with open(ffmpeg_log, "wb") as err_fp:
+            res_ff = subprocess.run(
+                cmd,
+                cwd=str(work_dir),
+                stdout=subprocess.DEVNULL,
+                stderr=err_fp,
+                timeout=120,
+            )
 
-        is_quiz = topic_data["format"] == "quiz"
-        t_hook_end = timeline["t_hook_end"]
-        t_body_start = timeline["t_body_start"]
-        t_body_end = timeline["t_body_end"]
-
-        last_key = None
-        last_bytes = b""
-
-        try:
-            for f_idx in range(total_frames):
-                t = f_idx / float(FPS)
-                progress_step = int((t / total_dur) * 60)  # Progress bar soniyada ~3 marta yangilanadi
-
-                if is_quiz:
-                    vis_chars = total_code_chars
-                    show_cursor = False
-                    show_out = False
-                    if t < t_hook_end:
-                        cd_rem = None
-                        cd_frac = 0.0
-                        revealed = False
-                    elif t < t_body_start:
-                        rem_f = max(0.0, t_body_start - t)
-                        cd_rem = max(1, min(5, math.ceil(rem_f)))
-                        cd_frac = rem_f / max(0.1, (t_body_start - t_hook_end))
-                        revealed = False
-                    else:
-                        cd_rem = None
-                        cd_frac = 0.0
-                        revealed = True
-                else:
-                    # "tip" formatida kod t_hook_start dan t_body_end * 0.72 gacha yoziladi
-                    type_start = timeline["t_hook_start"] + 0.4
-                    type_end = max(type_start + 2.0, t_body_start + (t_body_end - t_body_start) * 0.65)
-                    if t <= type_start:
-                        vis_chars = 0
-                    elif t >= type_end:
-                        vis_chars = total_code_chars
-                    else:
-                        frac = (t - type_start) / (type_end - type_start)
-                        vis_chars = max(1, int(total_code_chars * frac))
-                    show_cursor = (vis_chars < total_code_chars) and ((f_idx // 8) % 2 == 0)
-                    show_out = t >= type_end
-                    cd_rem = None
-                    cd_frac = 0.0
-                    revealed = False
-
-                sub_txt = _find_active_subtitle(timeline["subtitles"], t)
-                cd_bucket = int(cd_frac * 20) if cd_rem is not None else -1
-                state_key = (vis_chars, show_cursor, show_out, cd_rem, cd_bucket, revealed, sub_txt, progress_step)
-
-                if state_key != last_key:
-                    frame = _render_frame(
-                        base_img=base_img,
-                        editor_top=editor_top,
-                        topic_data=topic_data,
-                        code_lines=code_lines,
-                        visible_chars=vis_chars,
-                        show_cursor=show_cursor,
-                        show_output=show_out,
-                        countdown_remaining=cd_rem,
-                        countdown_frac=cd_frac,
-                        quiz_revealed=revealed,
-                        subtitle_text=sub_txt,
-                        progress_frac=t / total_dur,
-                    )
-                    last_bytes = frame.tobytes()
-                    last_key = state_key
-
-                proc.stdin.write(last_bytes)
-        finally:
-            if proc.stdin:
-                proc.stdin.close()
-
-        stderr_data = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
-        ret = proc.wait()
-        if ret != 0 or not out_video.exists():
-            raise RuntimeError(f"ffmpeg xatosi (kod {ret}): {stderr_data[-800:]}")
+        if res_ff.returncode != 0 or not out_video.exists():
+            stderr_data = ffmpeg_log.read_text(encoding="utf-8", errors="replace") if ffmpeg_log.exists() else ""
+            raise RuntimeError(f"ffmpeg xatosi (kod {res_ff.returncode}): {stderr_data[-800:]}")
 
         shutil.copy2(out_video, LATEST_VIDEO_PATH)
         meta = {
@@ -1329,6 +1383,7 @@ def generate_programming_reel(
 
         _cleanup_old_videos(keep_count=5)
         log.info(f"Reels video tayyor: {out_video.name} ({out_video.stat().st_size // 1024} KB)")
+        print(f"[IG VIDEO] TAYYOR: {out_video.name} ({out_video.stat().st_size // 1024} KB)", flush=True)
         return {
             "video_path": out_video,
             "cover_path": out_cover,
