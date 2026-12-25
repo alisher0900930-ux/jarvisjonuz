@@ -606,18 +606,28 @@ async def run_listener():
             or "authorization key" in err_msg.lower()
         )
         if is_dup:
-            print("\n" + "!" * 65)
-            print("❌ [TELEGRAM SESSIYA XATOSI]: AuthKeyDuplicatedError!")
+            print("\n" + "!" * 65, flush=True)
+            print("❌ [TELEGRAM SESSIYA XATOSI]: AuthKeyDuplicatedError!", flush=True)
+            # Eski buzilgan clientni majburiy uzish (fonda qayta-qayta reconnect qilmasligi uchun!)
+            try:
+                await client.disconnect()
+            except Exception:
+                pass
             session_str = os.getenv("TELEGRAM_SESSION_STRING", "") or os.getenv("TELEGRAM_SESSION", "")
             if session_str.strip():
-                print("TELEGRAM_SESSION_STRING bir vaqtda 2 ta IP da ishlatilgani uchun bekor qilindi.")
-                print("Yechim: Kompyuteringizda qr_login.py bilan yangi TELEGRAM_SESSION_STRING olib, Render Environment ga qo'ying.")
-                print("!" * 65 + "\n")
-                # Render konteyneri qayta-qayta qulab ketmasligi uchun kutish
+                print("TELEGRAM_SESSION_STRING bir vaqtda 2 ta IP da ishlatilgani uchun bekor qilindi.", flush=True)
+                print("Yechim: Kompyuteringizda qr_login.py bilan yangi TELEGRAM_SESSION_STRING olib, Render Environment ga qo'ying.", flush=True)
+                print("!" * 65 + "\n", flush=True)
                 await stop_event.wait()
                 return
-            print("Eski sessiya fayli o'chirildi. Qaytadan ulanmoqda...")
-            print("!" * 65 + "\n")
+            if os.getenv("PORT") and not sys.stdin.isatty():
+                print("Serverda TELEGRAM_SESSION_STRING kiritilmagan va *.session fayl bekor qilingan!", flush=True)
+                print("Yechim: Render -> Environment ga yangi TELEGRAM_SESSION_STRING qo'ying va GitHub'dan jarvis_user.session ni o'chiring.", flush=True)
+                print("!" * 65 + "\n", flush=True)
+                await stop_event.wait()
+                return
+            print("Eski sessiya fayli o'chirildi. Qaytadan ulanmoqda...", flush=True)
+            print("!" * 65 + "\n", flush=True)
             session_file = Path(__file__).parent / "jarvis_user.session"
             if session_file.exists():
                 try:
@@ -627,9 +637,6 @@ async def run_listener():
             client = get_client()
             await client.connect()
             if not await client.is_user_authorized():
-                if os.getenv("PORT") and not sys.stdin.isatty():
-                    await stop_event.wait()
-                    return
                 if not await auto_qr_login(client):
                     await client.disconnect()
                     return
@@ -1100,13 +1107,30 @@ async def run_listener():
             print(f"[Raw update xatosi]: {raw_e}")
 
     # ─── 4. KUNLIK AVTO-CHECKIN, SUHBATLAR HISOBOTI VA INSTAGRAM SCHEDULER (24/7) ───
+    # Python 3.14 da fon tasklari GC bo'lib ketmasligi uchun kuchli havola saqlanadi
+    bg_tasks = set()
+
+    def _track_bg_task(coro, label: str):
+        t = asyncio.create_task(coro)
+        bg_tasks.add(t)
+
+        def _on_done(done_task):
+            bg_tasks.discard(done_task)
+            if not done_task.cancelled():
+                exc = done_task.exception()
+                if exc is not None:
+                    print(f"❌ [{label} TO'XTADI]: {type(exc).__name__}: {exc}", flush=True)
+
+        t.add_done_callback(_on_done)
+        return t
+
     import scheduler
-    asyncio.create_task(scheduler.run_scheduler_loop(client, me, ALISHER_ID))
+    _track_bg_task(scheduler.run_scheduler_loop(client, me, ALISHER_ID), "SCHEDULER")
     try:
         import instagram_service
-        asyncio.create_task(instagram_service.run_instagram_monitor_loop(client, me, ALISHER_ID))
+        _track_bg_task(instagram_service.run_instagram_monitor_loop(client, me, ALISHER_ID), "IG_MONITOR")
     except Exception as ig_e:
-        print(f"[Instagram monitor ishga tushmadi, Telegram davom etadi]: {ig_e}")
+        print(f"[Instagram monitor ishga tushmadi, Telegram davom etadi]: {ig_e}", flush=True)
 
     await client.run_until_disconnected()
 

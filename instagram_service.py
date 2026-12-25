@@ -783,6 +783,8 @@ def _instagrapi_poll_and_reply(state: Dict[str, Any]) -> Tuple[int, int, List[st
         except Exception as ce:
             print(f"[IG COMMENT] Xatolik: {ce}", flush=True)
             log.warning(f"[instagrapi comment xatosi]: {ce}")
+            if "login_required" in str(ce).lower():
+                _reset_instagrapi_cache()
 
     return dm_replies, c_replies, alerts
 
@@ -1111,6 +1113,13 @@ async def run_instagram_monitor_loop(tg_client, me, alisher_id: int):
             if get_active_backends():
                 loop = asyncio.get_event_loop()
                 res = await loop.run_in_executor(None, poll_and_reply_instagram)
+                if res.get("error"):
+                    print(f"[IG MONITOR] Xatolik: {res['error'][:200]}", flush=True)
+                else:
+                    print(
+                        f"[IG MONITOR] Tekshirildi ({res.get('mode')}): DM={res.get('dm_replies', 0)}, komment={res.get('comment_replies', 0)}",
+                        flush=True,
+                    )
                 notify_target = alisher_id if me.id != alisher_id else "me"
 
                 for alert in res.get("alerts", []):

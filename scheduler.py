@@ -281,12 +281,21 @@ Faqat tayyor hisobot matnini ber, ortiqcha izohsiz.
         loop = asyncio.get_event_loop()
 
         def _call_gemini():
-            return brain_instance.client.models.generate_content(
-                model="gemini-2.5-flash",
-                contents=prompt
-            ).text.strip()
+            last_err = None
+            clients_list = getattr(brain_instance, "clients", None) or [brain_instance.client]
+            for cl_i in clients_list:
+                for m_name in ("gemini-2.5-flash", "gemini-2.5-flash-lite"):
+                    try:
+                        resp = cl_i.models.generate_content(model=m_name, contents=prompt)
+                        txt = (resp.text or "").strip()
+                        if txt:
+                            return txt
+                    except Exception as ge_inner:
+                        last_err = ge_inner
+                        continue
+            raise last_err or RuntimeError("Gemini javob bermadi")
 
-        summary_text = await loop.run_in_executor(None, _call_gemini)
+        summary_text = await asyncio.get_running_loop().run_in_executor(None, _call_gemini)
     except Exception as ge:
         print(f"[Gemini hisobot generatsiyasida xato]: {ge}")
         # Zaxira oddiy matn
@@ -369,12 +378,14 @@ _ig_retry_state = {
     "next_retry_ts": 0.0,
     "running": False,
 }
+_bg_job_tasks = set()
 
 
 def _parse_hhmm(time_str: str):
-    """'HH:MM' vaqt satrini kun boshidan o'tgan daqiqalarga (0..1439) aylantirish."""
+    """'HH:MM' (yoki 'HH.MM') vaqt satrini kun boshidan o'tgan daqiqalarga (0..1439) aylantirish."""
     try:
-        parts = (time_str or "").strip().split(":")
+        normalized = (time_str or "").strip().replace(".", ":")
+        parts = normalized.split(":")
         if len(parts) != 2:
             return None
         hh, mm = int(parts[0]), int(parts[1])
@@ -461,12 +472,24 @@ async def run_scheduler_loop(client, me, alisher_id: int):
     Render uxlab/qayta ishga tushib aniq daqiqani o'tkazib yuborsa, catch-up oynasida bajaradi.
     """
     print("⏰ [SCHEDULER] 24/7 Avtomatlashtirilgan vazifalar tizimi ishga tushdi (Toshkent UTC+5).", flush=True)
+    try:
+        boot_tasks = load_tasks_data().get("tasks", [])
+        boot_list = ", ".join(
+            f"{t.get('time')} ({t.get('type')})" for t in boot_tasks if t.get("enabled", True)
+        )
+        print(
+            f"⏰ [SCHEDULER] Hozir: {get_tashkent_now().strftime('%Y-%m-%d %H:%M:%S')} | Faol: {boot_list or 'yoq'}",
+            flush=True,
+        )
+    except Exception:
+        pass
     await asyncio.sleep(10)  # Telegram ulanishi to'liq barqarorlashishini kutish
 
     try:
         ig_catchup_min = max(30, int(os.getenv("IG_CATCHUP_MINUTES", "300")))
     except Exception:
         ig_catchup_min = 300
+    last_heartbeat_ts = time.time()
 
     while True:
         try:
@@ -474,6 +497,10 @@ async def run_scheduler_loop(client, me, alisher_id: int):
             today_str = now_dt.strftime("%Y-%m-%d")
             current_hm = now_dt.strftime("%H:%M")
             now_minutes = now_dt.hour * 60 + now_dt.minute
+
+            if time.time() - last_heartbeat_ts >= 1800:
+                last_heartbeat_ts = time.time()
+                print(f"⏰ [SCHEDULER] Tirik | Toshkent vaqti: {now_dt.strftime('%Y-%m-%d %H:%M:%S')}", flush=True)
 
             if _ig_retry_state["date"] != today_str:
                 _ig_retry_state["date"] = today_str
@@ -509,13 +536,16 @@ async def run_scheduler_loop(client, me, alisher_id: int):
                         continue
                     if _ig_retry_state["running"] or time.time() < _ig_retry_state["next_retry_ts"]:
                         continue
+                    _ig_retry_state["running"] = True
                     print(
                         f"⚡ [SCHEDULER] Instagram video vaqti ({task_time}, hozir {current_hm}): ishga tushirilmoqda...",
                         flush=True,
                     )
-                    asyncio.create_task(
+                    job = asyncio.create_task(
                         _run_instagram_scheduled_job(client, me, alisher_id, task_id, today_str)
                     )
+                    _bg_job_tasks.add(job)
+                    job.add_done_callback(_bg_job_tasks.discard)
                     continue
 
                 # Boshqa vazifalar uchun 15 daqiqalik catch-up oynasi
