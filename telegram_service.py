@@ -71,13 +71,16 @@ def get_client():
     
     session_str = os.getenv("TELEGRAM_SESSION_STRING", "") or os.getenv("TELEGRAM_SESSION", "")
     if session_str:
+        clean_str = "".join(session_str.split()).strip("\"'")
         try:
             from telethon.sessions import StringSession
-            clean_str = "".join(session_str.split()).strip("\"'")
             session_target = StringSession(clean_str)
-        except Exception:
+            print(f"🔑 [TELEGRAM] StringSession yuklandi (len={len(clean_str)}).", flush=True)
+        except Exception as se:
+            print(f"⚠️ [TELEGRAM] StringSession xato (len={len(clean_str)}): {type(se).__name__} — fayl sessiyaga o'tilmoqda.", flush=True)
             session_target = SESSION_NAME
     else:
+        print("⚠️ [TELEGRAM] TELEGRAM_SESSION_STRING bo'sh — fayl sessiyaga o'tilmoqda.", flush=True)
         session_target = SESSION_NAME
 
     return TelegramClient(
@@ -584,7 +587,8 @@ async def run_listener():
         authorized = await client.is_user_authorized()
         if not authorized:
             if os.getenv("PORT") and not sys.stdin.isatty():
-                print("❌ [TELEGRAM]: Serverda avtorizatsiya yo'q. Yangi TELEGRAM_SESSION_STRING kiriting.")
+                raw_len = len((os.getenv("TELEGRAM_SESSION_STRING", "") or os.getenv("TELEGRAM_SESSION", "")).strip())
+                print(f"❌ [TELEGRAM]: Serverda avtorizatsiya yo'q (env len={raw_len}). Yangi TELEGRAM_SESSION_STRING kiriting va Deploy qiling.", flush=True)
                 await stop_event.wait()
                 return
             auth_success = await auto_qr_login(client)

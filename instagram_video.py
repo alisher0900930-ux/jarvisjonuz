@@ -190,6 +190,242 @@ FALLBACK_TOPICS: List[Dict[str, Any]] = [
             "#javascript #js #quiz #programming #dasturlash #uzbekistan #frontend"
         ),
     },
+    {
+        "format": "tip",
+        "language": "python",
+        "badge": "PYTHON PRO TIP",
+        "title": "Counter bilan eng ko'p elementni topish",
+        "filename": "counter_tip.py",
+        "code": (
+            "from collections import Counter\n\n"
+            "tags = ['py', 'js', 'py', 'sql', 'py', 'js']\n"
+            "top = Counter(tags).most_common(2)\n\n"
+            "print(top)"
+        ),
+        "output": "[('py', 3), ('js', 2)]",
+        "quiz_options": [],
+        "correct_index": 0,
+        "script_hook": "Ro'yxatda qaysi element eng ko'p uchrashini ikki qatorda topishni ko'rasizmi?",
+        "script_body": (
+            "Uzun sikl va lug'at yozish shart emas. collections modulidan Counter ni chaqirasiz "
+            "va most_common funksiyasini ishlatasiz. U elementlarni sanab, eng ko'p uchraganlarini tayyor chiqaradi."
+        ),
+        "script_outro": "Foydali bo'lsa saqlab qo'ying va sahifamizga obuna bo'ling!",
+        "caption": (
+            "Counter — Pythonda sanash va tahlil qilish uchun eng qulay vosita!\n\n"
+            "`most_common(2)` darhol eng ko'p takrorlangan 2 ta elementni qaytaradi.\n\n"
+            "#python #collections #dasturlash #coding #uzbekistan #it #developer"
+        ),
+    },
+    {
+        "format": "tip",
+        "language": "python",
+        "badge": "PYTHON SIRI",
+        "title": "zip() bilan ikki ro'yxatni birlashtirish",
+        "filename": "zip_dict.py",
+        "code": (
+            "names = ['Ali', 'Vali', 'Hasan']\n"
+            "scores = [95, 88, 92]\n\n"
+            "result = dict(zip(names, scores))\n"
+            "print(result)"
+        ),
+        "output": "{'Ali': 95, 'Vali': 88, 'Hasan': 92}",
+        "quiz_options": [],
+        "correct_index": 0,
+        "script_hook": "Ikki ro'yxatni indekslarsiz toza lug'atga aylantirish usulini bilasizmi?",
+        "script_body": (
+            "Range va len ishlatish o'rniga zip funksiyasidan foydalaning. "
+            "U ismlar va ballarni juft-juft qilib ulaydi, dict esa bitta qatorda tayyor lug'at yaratadi."
+        ),
+        "script_outro": "Kodingizni toza tuting! Obuna bo'lishni unutmang!",
+        "caption": (
+            "`dict(zip(keys, values))` — ikki ro'yxatdan bitta qatorda lug'at tuzish!\n\n"
+            "Sikl va indeks xatolaridan qutulishning eng toza usuli.\n\n"
+            "#python #cleancode #dasturlash #coding #uzbekdev #programming"
+        ),
+    },
+    {
+        "format": "tip",
+        "language": "sql",
+        "badge": "SQL PRO TIP",
+        "title": "COALESCE bilan NULL qiymatni almashtirish",
+        "filename": "query.sql",
+        "code": (
+            "SELECT name,\n"
+            "  COALESCE(phone, 'Kiritilmagan')\n"
+            "  AS contact\n"
+            "FROM users\n"
+            "LIMIT 5;"
+        ),
+        "output": "Ali | Kiritilmagan\nVali | +998901234567",
+        "quiz_options": [],
+        "correct_index": 0,
+        "script_hook": "Ma'lumotlar bazasida bo'sh NULL qiymatlar chiqishidan charchadingizmi?",
+        "script_body": (
+            "SQL da COALESCE funksiyasi birinchi bo'sh bo'lmagan qiymatni oladi. "
+            "Agar telefon raqam NULL bo'lsa, u avtomatik ravishda Kiritilmagan degan chiroyli matnni chiqarib beradi."
+        ),
+        "script_outro": "Backend intervyularida juda kerak bo'ladi, saqlab qo'ying!",
+        "caption": (
+            "SQL `COALESCE()` — `NULL` qiymatlar bilan ishlashning eng toza usuli!\n\n"
+            "Hisobotlar va API javoblarida `NULL` o'rniga standart qiymat berishda qo'l keladi.\n\n"
+            "#sql #database #backend #dasturlash #uzbekistan #postgresql #it"
+        ),
+    },
+    {
+        "format": "tip",
+        "language": "bash",
+        "badge": "GIT HIYLASI",
+        "title": "Oxirgi Git commitni kodni buzmay qaytarish",
+        "filename": "terminal.sh",
+        "code": (
+            "# Oxirgi commitni bekor qilish:\n"
+            "git reset --soft HEAD~1\n\n"
+            "# O'zgargan fayllarni ko'rish:\n"
+            "git status"
+        ),
+        "output": "Changes to be committed:\n  modified: app.py",
+        "quiz_options": [],
+        "correct_index": 0,
+        "script_hook": "Adashib xato xabar bilan commit qilib yubordingizmi? Qo'rqmang, yechimi bor!",
+        "script_body": (
+            "git reset tire tire soft HEAD tilde bir buyrug'i oxirgi commitni orqaga qaytaradi, "
+            "lekin yozgan kodingizga umuman tegmaydi. Barcha fayllar saqlanib, qayta commit qilishga tayyor turadi."
+        ),
+        "script_outro": "Kerakli paytda qutqarib qoladi, videoni saqlab oling!",
+        "caption": (
+            "Eng foydali Git buyruqlardan biri: `git reset --soft HEAD~1`\n\n"
+            "Commit bekor bo'ladi, lekin yozgan kodingiz 100% joyida qoladi (`--hard` dan ehtiyot bo'ling!).\n\n"
+            "#git #linux #terminal #dasturlash #developer #uzbekistan #coding"
+        ),
+    },
+    {
+        "format": "quiz",
+        "language": "python",
+        "badge": "PYTHON VIKTORINA",
+        "title": "True + True * 3 natijasi nima?",
+        "filename": "bool_math.py",
+        "code": (
+            "x = True + True * 3\n"
+            "print(x)\n"
+            "print(isinstance(True, int))"
+        ),
+        "output": "4\nTrue",
+        "quiz_options": [
+            "A) TypeError beradi",
+            "B) 6 va False",
+            "C) 4 va True",
+        ],
+        "correct_index": 2,
+        "script_hook": "Bu Python kodi xato beradimi yoki son chiqaradimi? Sizda 5 soniya vaqt bor!",
+        "script_body": (
+            "To'g'ri javob C! To'rt va True chiqadi. "
+            "Chunki Pythonda bool turi int sinfining merosxo'ri hisoblanadi, "
+            "True birga teng. Ko'paytirish oldin bajarilgani uchun bir qo'shish uch teng to'rt!"
+        ),
+        "script_outro": "Buni bilarmidingiz? Izohga yozib qoldiring!",
+        "caption": (
+            "Pythonda `bool` aslida `int` ning vorisi (`True == 1`, `False == 0`)!\n\n"
+            "Shuning uchun `True + True * 3` natijasi `4` bo'ladi.\n\n"
+            "To'g'ri topdingizmi?\n\n"
+            "#python #quiz #dasturlash #interview #coding #uzbekistan #it"
+        ),
+    },
+    {
+        "format": "quiz",
+        "language": "python",
+        "badge": "KOD VIKTORINA",
+        "title": "Ro'yxat nusxasidagi yashirin tuzoq!",
+        "filename": "ref_trap.py",
+        "code": (
+            "a = [1, 2, 3]\n"
+            "b = a\n"
+            "b.append(4)\n\n"
+            "print(len(a), a is b)"
+        ),
+        "output": "4 True",
+        "quiz_options": [
+            "A) 3 False",
+            "B) 4 True",
+            "C) 4 False",
+        ],
+        "correct_index": 1,
+        "script_hook": "b ro'yxatiga element qo'shsak, a ham o'zgaradimi? Sizda 5 soniya vaqt bor!",
+        "script_body": (
+            "To'g'ri javob B! To'rt va True chiqadi. "
+            "Chunki b teng a deganimizda yangi nusxa emas, xotiradagi o'sha bitta ro'yxatga havola olinadi. "
+            "Alohida nusxa uchun a nuqta copy yozish kerak."
+        ),
+        "script_outro": "Qaysi variantni tanlagan edingiz? Izohda yozing!",
+        "caption": (
+            "Pythonda `b = a` yangi ro'yxat yaratmaydi — ikkalasi bitta obyektga qaraydi!\n\n"
+            "Haqiqiy nusxa uchun `b = a.copy()` yoki `b = a[:]` ishlating.\n\n"
+            "#python #quiz #dasturlash #coding #uzbekdev #programming #it"
+        ),
+    },
+    {
+        "format": "quiz",
+        "language": "python",
+        "badge": "PYTHON VIKTORINA",
+        "title": "Python slicing: 'JARVIS'[::-2] nima?",
+        "filename": "slice_quiz.py",
+        "code": (
+            "s = 'JARVIS'\n"
+            "print(s[::-2])\n"
+            "print(len(s[::-2]))"
+        ),
+        "output": "SVA\n3",
+        "quiz_options": [
+            "A) SVA va 3",
+            "B) SIR va 3",
+            "C) JRV va 3",
+        ],
+        "correct_index": 0,
+        "script_hook": "Diqqat! JARVIS so'zini minus ikki qadam bilan kessak nima chiqadi? Sizda 5 soniya vaqt bor!",
+        "script_body": (
+            "To'g'ri javob A! S V A va uch chiqadi. "
+            "Minus ikki oxiridan boshlab har ikkinchi harfni oladi: S, keyin bitta sakrab V, keyin A."
+        ),
+        "script_outro": "To'g'ri topganlar izohda plyus qoldiring!",
+        "caption": (
+            "Python slicing `[::-2]` — matnni oxiridan ikki qadamlab o'qiydi!\n\n"
+            "`'JARVIS'` -> `S` (5), `V` (3), `A` (1) -> `'SVA'`.\n\n"
+            "#python #slicing #quiz #dasturlash #coding #uzbekistan #it"
+        ),
+    },
+    {
+        "format": "quiz",
+        "language": "python",
+        "badge": "KOD VIKTORINA",
+        "title": "for ... else bloki ishlaydimi?",
+        "filename": "for_else.py",
+        "code": (
+            "for i in range(3):\n"
+            "    if i == 5:\n"
+            "        break\n"
+            "else:\n"
+            "    print('Bajarildi')"
+        ),
+        "output": "Bajarildi",
+        "quiz_options": [
+            "A) Hech narsa chiqmaydi",
+            "B) SyntaxError beradi",
+            "C) Bajarildi",
+        ],
+        "correct_index": 2,
+        "script_hook": "Pythonda for dan keyin else yozish mumkinmi va u ishlaydimi? Sizda 5 soniya vaqt bor!",
+        "script_body": (
+            "To'g'ri javob C! Bajarildi chiqadi. "
+            "Pythonda for else bloki sikl break bilan uzilmasdan oxirigacha tugasa ishga tushadi. "
+            "i hech qachon beshga teng bo'lmagani uchun else ishladi!"
+        ),
+        "script_outro": "Yana shunday qiziq savollar uchun obuna bo'ling!",
+        "caption": (
+            "Pythondagi eng kam ishlatiladigan qulay xususiyat: `for ... else`!\n\n"
+            "`else` bloki sikl `break` bilan to'xtatilmasdan to'liq tugasa bajariladi.\n\n"
+            "#python #quiz #dasturlash #coding #programming #uzbekistan"
+        ),
+    },
 ]
 
 # ─── Pygments sintaksis ranglari (Tokyo Night / VS Code Dark+) ───
@@ -424,21 +660,98 @@ def _validate_topic_data(data: Dict[str, Any]) -> bool:
     return True
 
 
-def generate_programming_topic(custom_topic: str = "", video_format: str = "auto") -> Dict[str, Any]:
+def _norm_text(text: str) -> str:
+    """Taqqoslash uchun matnni kichik harf va oddiy so'zlarga keltirish."""
+    cleaned = re.sub(r"[^a-z0-9]+", " ", (text or "").lower())
+    return " ".join(cleaned.split())
+
+
+def _is_duplicate_topic(
+    topic_data: Dict[str, Any],
+    posts: List[Dict[str, Any]],
+    existing_captions: List[str],
+) -> bool:
+    """Yangi mavzu local tarixda yoki Instagramdagi oldingi postlarda bormi?"""
+    code = topic_data.get("code", "")
+    code_hash = hashlib.md5(code.encode("utf-8")).hexdigest()[:10]
+    used_hashes = {p.get("code_hash") for p in posts if p.get("code_hash")}
+    if code_hash in used_hashes:
+        return True
+
+    norm_title = _norm_text(topic_data.get("title", ""))
+    used_titles = {_norm_text(p.get("title", "")) for p in posts if p.get("title")}
+    if norm_title and norm_title in used_titles:
+        return True
+
+    title_words = {w for w in norm_title.split() if len(w) >= 4}
+    cap_first = _norm_text((topic_data.get("caption", "") or "").splitlines()[0]) if topic_data.get("caption") else ""
+    cap_words = {w for w in cap_first.split() if len(w) >= 4}
+
+    for ec in existing_captions:
+        norm_ec = _norm_text(ec)
+        if not norm_ec:
+            continue
+        if len(norm_title) >= 14 and norm_title in norm_ec:
+            return True
+        if len(cap_first) >= 18 and cap_first in norm_ec:
+            return True
+        ec_first = _norm_text(ec.splitlines()[0]) if ec else ""
+        ec_words = {w for w in ec_first.split() if len(w) >= 4}
+        if len(title_words) >= 3 and len(ec_words) >= 3:
+            overlap = len(title_words & ec_words) / float(len(title_words | ec_words))
+            if overlap >= 0.65:
+                return True
+        if len(cap_words) >= 4 and len(ec_words) >= 4:
+            overlap_c = len(cap_words & ec_words) / float(len(cap_words | ec_words))
+            if overlap_c >= 0.65:
+                return True
+    return False
+
+
+def generate_programming_topic(
+    custom_topic: str = "",
+    video_format: str = "auto",
+    existing_captions: Optional[List[str]] = None,
+) -> Dict[str, Any]:
     """
     Gemini AI orqali takrorlanmas o'zbek tilidagi dasturlash Reels ssenariysi yaratish.
+    Render disk tozalanganda ham takrorlanmaslik uchun Instagramdagi oldingi post
+    captionlari (existing_captions) va Toshkent sanasi bo'yicha aylanish ishlatiladi.
     """
     history = _load_history()
     posts = history.get("posts", [])
-    last_fmt = history.get("last_format", "quiz")
+    last_fmt = history.get("last_format", "")
+    ext_caps = [c.strip() for c in (existing_captions or []) if c and c.strip()]
+    now_dt = datetime.datetime.now(TZ_TASHKENT)
+    day_seed = now_dt.toordinal()
 
     if video_format in ("tip", "quiz"):
         target_fmt = video_format
-    else:
+    elif posts and last_fmt in ("tip", "quiz"):
         target_fmt = "tip" if last_fmt == "quiz" else "quiz"
+    elif ext_caps:
+        newest_cap = ext_caps[0].lower()
+        looks_quiz = any(k in newest_cap for k in ("viktorina", "quiz", "nima chiqaradi", "5 soniya", "a)", "b)"))
+        target_fmt = "tip" if looks_quiz else "quiz"
+    else:
+        target_fmt = "tip" if (day_seed % 2 == 0) else "quiz"
 
-    category = custom_topic.strip() if custom_topic.strip() else TOPIC_CATEGORIES[len(posts) % len(TOPIC_CATEGORIES)]
-    recent_titles = [p.get("title", "") for p in posts[-20:] if p.get("title")]
+    category = (
+        custom_topic.strip()
+        if custom_topic.strip()
+        else TOPIC_CATEGORIES[(day_seed + len(posts) + len(ext_caps)) % len(TOPIC_CATEGORIES)]
+    )
+
+    seen_labels: List[str] = []
+    for p in posts[-20:]:
+        t = (p.get("title") or "").strip()
+        if t and t not in seen_labels:
+            seen_labels.append(t)
+    for c in ext_caps[:20]:
+        first_ln = c.splitlines()[0].strip()[:120]
+        if first_ln and first_ln not in seen_labels:
+            seen_labels.append(first_ln)
+    recent_titles = seen_labels[-25:]
 
     format_rules = (
         'FORMAT = "quiz" ("Bu kod nima chiqaradi?" viktorinasi): '
@@ -500,37 +813,48 @@ Faqat quyidagi kalitlardan iborat JSON qaytar:
             for api_key in keys:
                 client = genai.Client(api_key=api_key)
                 for m_name in models_to_try:
-                    try:
-                        resp = client.models.generate_content(
-                            model=m_name,
-                            contents=prompt,
-                            config=types.GenerateContentConfig(
-                                response_mime_type="application/json",
-                                temperature=0.75,
-                            ),
-                        )
-                        raw_text = (resp.text or "").strip()
-                        if raw_text.startswith("```"):
-                            raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.DOTALL)
-                        parsed = json.loads(raw_text)
-                        normalized = _normalize_topic_data(parsed, target_fmt)
-                        if _validate_topic_data(normalized):
+                    for temp in (0.8, 1.0):
+                        try:
+                            resp = client.models.generate_content(
+                                model=m_name,
+                                contents=prompt,
+                                config=types.GenerateContentConfig(
+                                    response_mime_type="application/json",
+                                    temperature=temp,
+                                ),
+                            )
+                            raw_text = (resp.text or "").strip()
+                            if raw_text.startswith("```"):
+                                raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.DOTALL)
+                            parsed = json.loads(raw_text)
+                            normalized = _normalize_topic_data(parsed, target_fmt)
+                            if not _validate_topic_data(normalized):
+                                break
+                            if _is_duplicate_topic(normalized, posts, ext_caps):
+                                log.warning(f"Takroriy mavzu rad etildi ({m_name}): {normalized['title']}")
+                                continue
                             log.info(f"Instagram Reels mavzusi yaratildi ({m_name}): {normalized['title']}")
                             return normalized
-                    except Exception as me:
-                        log.warning(f"Gemini ({m_name}) video mavzusi xatosi: {me}")
-                        continue
+                        except Exception as me:
+                            log.warning(f"Gemini ({m_name}) video mavzusi xatosi: {me}")
+                            break
     except Exception as e:
         log.warning(f"Gemini mavzu yaratishda umumiy xato: {e}")
 
-    # Zaxira bankdan takrorlanmagan mavzu tanlash
-    used_hashes = {p.get("code_hash") for p in posts}
+    # Zaxira bankdan takrorlanmagan mavzu tanlash (sana + tarix + Instagram captionlari bo'yicha)
     candidates = [t for t in FALLBACK_TOPICS if t.get("format") == target_fmt] or FALLBACK_TOPICS
-    for cand in candidates:
-        h = hashlib.md5(cand["code"].encode("utf-8")).hexdigest()[:10]
-        if h not in used_hashes:
-            return _normalize_topic_data(cand, target_fmt)
-    return _normalize_topic_data(candidates[len(posts) % len(candidates)], target_fmt)
+    unused = [
+        t for t in candidates
+        if not _is_duplicate_topic(_normalize_topic_data(t, t.get("format", target_fmt)), posts, ext_caps)
+    ]
+    if not unused:
+        unused = [
+            t for t in FALLBACK_TOPICS
+            if not _is_duplicate_topic(_normalize_topic_data(t, t.get("format", target_fmt)), posts, ext_caps)
+        ] or candidates
+    chosen = unused[(day_seed + len(posts) + len(ext_caps)) % len(unused)]
+    print(f"[IG VIDEO] Zaxira mavzu tanlandi: {chosen['title']}", flush=True)
+    return _normalize_topic_data(chosen, chosen.get("format", target_fmt))
 
 
 # ─── Audio Sintezi (edge-tts -> Gemini TTS fallback -> Silent) ───
@@ -1157,6 +1481,7 @@ def _find_active_subtitle(subtitles: List[Tuple[float, float, str]], t: float) -
 def generate_programming_reel(
     custom_topic: str = "",
     video_format: str = "auto",
+    existing_captions: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
     To'liq 1080x1920 dasturlash Reels videosi (.mp4) va muqova rasmini (.jpg) yaratish.
@@ -1172,7 +1497,11 @@ def generate_programming_reel(
     ffmpeg_exe = get_ffmpeg_exe()
 
     print("[IG VIDEO] 1/4 Mavzu va ssenariy tayyorlanmoqda...", flush=True)
-    topic_data = generate_programming_topic(custom_topic=custom_topic, video_format=video_format)
+    topic_data = generate_programming_topic(
+        custom_topic=custom_topic,
+        video_format=video_format,
+        existing_captions=existing_captions,
+    )
     stamp = datetime.datetime.now(TZ_TASHKENT).strftime("%Y%m%d_%H%M%S")
     work_dir = VIDEOS_DIR / f"work_{stamp}"
     work_dir.mkdir(parents=True, exist_ok=True)

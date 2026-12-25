@@ -363,63 +363,183 @@ async def execute_instagram_daily_video(
         return None
 
 
+_ig_retry_state = {
+    "date": "",
+    "attempts": 0,
+    "next_retry_ts": 0.0,
+    "running": False,
+}
+
+
+def _parse_hhmm(time_str: str):
+    """'HH:MM' vaqt satrini kun boshidan o'tgan daqiqalarga (0..1439) aylantirish."""
+    try:
+        parts = (time_str or "").strip().split(":")
+        if len(parts) != 2:
+            return None
+        hh, mm = int(parts[0]), int(parts[1])
+        if 0 <= hh <= 23 and 0 <= mm <= 59:
+            return hh * 60 + mm
+    except Exception:
+        pass
+    return None
+
+
+def _mark_task_run(task_id: str, today_str: str, now_dt: datetime.datetime):
+    """Yangi ma'lumotlar bilan vazifaning bajarilgan sanasini saqlash."""
+    data = load_tasks_data()
+    for t in data.get("tasks", []):
+        if t.get("id") == task_id:
+            t["last_run_date"] = today_str
+            t["last_run_time"] = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+            break
+    save_tasks_data(data)
+
+
+async def _run_instagram_scheduled_job(client, me, alisher_id: int, task_id: str, today_str: str):
+    """
+    Kunlik Instagram video vazifasini alohida fon taskida bajarish:
+    - Render restartdan keyin dublikat post bo'lmasligi uchun avval Instagramni tekshiradi.
+    - Agar yuklash vaqtincha xato bersa, 15 daqiqadan keyin qayta urinadi (kuniga max 3 marta).
+    """
+    global _ig_retry_state
+    _ig_retry_state["running"] = True
+    try:
+        import instagram_service
+        loop = asyncio.get_event_loop()
+
+        already_posted, post_info = await loop.run_in_executor(
+            None,
+            lambda: instagram_service.has_posted_today_on_instagram(today_str),
+        )
+        if already_posted:
+            now_dt = get_tashkent_now()
+            _mark_task_run(task_id, today_str, now_dt)
+            _ig_retry_state["attempts"] = 0
+            _ig_retry_state["next_retry_ts"] = 0.0
+            link = (post_info or {}).get("permalink") or (post_info or {}).get("id") or ""
+            print(
+                f"⏭️ [INSTAGRAM SCHEDULER] Bugun ({today_str}) Instagramga video allaqachon joylangan ({link}) — o'tkazib yuborildi.",
+                flush=True,
+            )
+            return
+
+        now_dt = get_tashkent_now()
+        res = await execute_instagram_daily_video(client, me, alisher_id)
+
+        if res and (res.get("published") or not res.get("configured")):
+            _mark_task_run(task_id, today_str, now_dt)
+            _ig_retry_state["attempts"] = 0
+            _ig_retry_state["next_retry_ts"] = 0.0
+        else:
+            _ig_retry_state["attempts"] = _ig_retry_state.get("attempts", 0) + 1
+            if _ig_retry_state["attempts"] < 3:
+                _ig_retry_state["next_retry_ts"] = time.time() + 15 * 60
+                print(
+                    f"🔁 [INSTAGRAM SCHEDULER] Urinish #{_ig_retry_state['attempts']} muvaffaqiyatsiz — 15 daqiqadan keyin qayta uriniladi.",
+                    flush=True,
+                )
+            else:
+                _mark_task_run(task_id, today_str, now_dt)
+                print(
+                    f"⚠️ [INSTAGRAM SCHEDULER] Bugun ({today_str}) 3 ta urinish muvaffaqiyatsiz tugadi — ertaga davom etadi.",
+                    flush=True,
+                )
+    except Exception as e:
+        print(f"❌ [INSTAGRAM SCHEDULER JOB XATOSI]: {e}", flush=True)
+        _ig_retry_state["attempts"] = _ig_retry_state.get("attempts", 0) + 1
+        if _ig_retry_state["attempts"] < 3:
+            _ig_retry_state["next_retry_ts"] = time.time() + 15 * 60
+    finally:
+        _ig_retry_state["running"] = False
+
+
 async def run_scheduler_loop(client, me, alisher_id: int):
     """
     Doimiy fonda ishlovchi 24/7 scheduler tsikli.
-    Har 25 soniyada Toshkent vaqtini tekshiradi va belgilangan daqiqada vazifalarni ishga tushiradi.
+    Har 25 soniyada Toshkent vaqtini tekshiradi.
+    Render uxlab/qayta ishga tushib aniq daqiqani o'tkazib yuborsa, catch-up oynasida bajaradi.
     """
-    print("⏰ [SCHEDULER] 24/7 Avtomatlashtirilgan vazifalar tizimi ishga tushdi (Toshkent UTC+5).")
+    print("⏰ [SCHEDULER] 24/7 Avtomatlashtirilgan vazifalar tizimi ishga tushdi (Toshkent UTC+5).", flush=True)
     await asyncio.sleep(10)  # Telegram ulanishi to'liq barqarorlashishini kutish
+
+    try:
+        ig_catchup_min = max(30, int(os.getenv("IG_CATCHUP_MINUTES", "300")))
+    except Exception:
+        ig_catchup_min = 300
 
     while True:
         try:
             now_dt = get_tashkent_now()
             today_str = now_dt.strftime("%Y-%m-%d")
             current_hm = now_dt.strftime("%H:%M")
+            now_minutes = now_dt.hour * 60 + now_dt.minute
+
+            if _ig_retry_state["date"] != today_str:
+                _ig_retry_state["date"] = today_str
+                _ig_retry_state["attempts"] = 0
+                _ig_retry_state["next_retry_ts"] = 0.0
 
             data = load_tasks_data()
             tasks = data.get("tasks", [])
-            modified = False
 
             for task in tasks:
                 if not task.get("enabled", True):
                     continue
 
+                task_id = task.get("id", "")
                 task_time = task.get("time", "").strip()
                 last_run_date = task.get("last_run_date", "")
+                t_type = task.get("type")
 
-                # Agar vaqt kelgan bo'lsa va bugun hali bajarilmagan bo'lsa
-                if current_hm == task_time and last_run_date != today_str:
-                    t_type = task.get("type")
-                    print(f"⚡ [SCHEDULER] Vazifa vaqti keldi ({current_hm}): {task.get('title')}")
+                if last_run_date == today_str:
+                    continue
 
-                    # Qayta ishga tushib ketmasligi uchun oldindan bugungi sanani belgilaymiz
-                    task["last_run_date"] = today_str
-                    task["last_run_time"] = now_dt.strftime("%Y-%m-%d %H:%M:%S")
-                    save_tasks_data(data)
+                task_minutes = _parse_hhmm(task_time)
+                if task_minutes is None:
+                    continue
 
-                    if t_type == "checkin":
-                        await execute_checkin(client, me, task, alisher_id)
-                    elif t_type == "chat_report":
-                        await generate_and_send_chat_report(client, me, task_time, alisher_id)
-                    elif t_type == "instagram_daily_video":
-                        await execute_instagram_daily_video(client, me, alisher_id)
-                    elif t_type == "custom_message":
-                        target = task.get("target")
-                        msg = task.get("message")
-                        if target and msg:
-                            try:
-                                await client.send_message(target, msg)
-                            except Exception as c_err:
-                                print(f"[Custom task send error]: {c_err}")
+                diff_min = now_minutes - task_minutes
+                if diff_min < 0:
+                    continue
 
-                    modified = True
+                if t_type == "instagram_daily_video":
+                    # Server uxlab/restart bo'lib 19:00 dan o'tib ketsa ham kechiktirib joylaydi
+                    if diff_min > ig_catchup_min:
+                        continue
+                    if _ig_retry_state["running"] or time.time() < _ig_retry_state["next_retry_ts"]:
+                        continue
+                    print(
+                        f"⚡ [SCHEDULER] Instagram video vaqti ({task_time}, hozir {current_hm}): ishga tushirilmoqda...",
+                        flush=True,
+                    )
+                    asyncio.create_task(
+                        _run_instagram_scheduled_job(client, me, alisher_id, task_id, today_str)
+                    )
+                    continue
 
-            if modified:
-                save_tasks_data(data)
+                # Boshqa vazifalar uchun 15 daqiqalik catch-up oynasi
+                if diff_min > 15:
+                    continue
+
+                print(f"⚡ [SCHEDULER] Vazifa vaqti keldi ({task_time}, hozir {current_hm}): {task.get('title')}", flush=True)
+                _mark_task_run(task_id, today_str, now_dt)
+
+                if t_type == "checkin":
+                    await execute_checkin(client, me, task, alisher_id)
+                elif t_type == "chat_report":
+                    await generate_and_send_chat_report(client, me, task_time, alisher_id)
+                elif t_type == "custom_message":
+                    target = task.get("target")
+                    msg = task.get("message")
+                    if target and msg:
+                        try:
+                            await client.send_message(target, msg)
+                        except Exception as c_err:
+                            print(f"[Custom task send error]: {c_err}", flush=True)
 
         except Exception as loop_e:
-            print(f"[Scheduler loop xatosi]: {loop_e}")
+            print(f"[Scheduler loop xatosi]: {loop_e}", flush=True)
 
-        # Har 25 soniyada qayta tekshirish (aniq daqiqani o'tkazib yubormaslik uchun)
+        # Har 25 soniyada qayta tekshirish
         await asyncio.sleep(25)

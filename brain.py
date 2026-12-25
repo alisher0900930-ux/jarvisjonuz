@@ -86,11 +86,12 @@ def load_gemini_api_keys() -> list:
             if clean_k and clean_k not in keys:
                 keys.append(clean_k)
 
-    # 2. GEMINI_API_KEY_1, GEMINI_API_KEY_2, GEMINI_API_KEY_3 ...
+    # 2. GEMINI_API_KEY_1..9 va GEMINI_API_KEY1..9 (tagchiziqli va tagchiziqsiz)
     for i in range(1, 10):
-        indexed_k = os.getenv(f"GEMINI_API_KEY_{i}", "").strip()
-        if indexed_k and indexed_k not in keys:
-            keys.append(indexed_k)
+        for var_name in (f"GEMINI_API_KEY_{i}", f"GEMINI_API_KEY{i}"):
+            indexed_k = os.getenv(var_name, "").strip()
+            if indexed_k and indexed_k not in keys:
+                keys.append(indexed_k)
 
     return keys
 

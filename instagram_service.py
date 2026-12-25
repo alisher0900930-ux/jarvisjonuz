@@ -789,18 +789,112 @@ def _instagrapi_poll_and_reply(state: Dict[str, Any]) -> Tuple[int, int, List[st
 
 # ─── UMUMIY BOSHQARUV FUNKSIYALARI ───
 
+def _to_tashkent_dt(raw_ts: Any) -> Optional[datetime.datetime]:
+    """Instagram API dan kelgan vaqtni Toshkent vaqtiga (UTC+5) aylantirish."""
+    if not raw_ts:
+        return None
+    if isinstance(raw_ts, datetime.datetime):
+        dt = raw_ts if raw_ts.tzinfo else raw_ts.replace(tzinfo=datetime.timezone.utc)
+        return dt.astimezone(TZ_TASHKENT)
+    s = str(raw_ts).strip()
+    try:
+        # Graph API format: 2026-12-25T14:00:00+0000
+        if s.endswith("+0000") or s.endswith("-0000"):
+            s = s[:-2] + ":" + s[-2:]
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        dt = datetime.datetime.fromisoformat(s)
+        if not dt.tzinfo:
+            dt = dt.replace(tzinfo=datetime.timezone.utc)
+        return dt.astimezone(TZ_TASHKENT)
+    except Exception:
+        return None
+
+
+def fetch_recent_instagram_posts(limit: int = 20) -> List[Dict[str, Any]]:
+    """
+    Render disk tozalanganda ham haqiqiy Instagram postlarini bilish uchun
+    oxirgi postlarning sana va captionlarini Instagramning o'zidan olish.
+    """
+    backends = get_active_backends()
+    if not backends:
+        return []
+    primary = backends[0]
+    results: List[Dict[str, Any]] = []
+    try:
+        if primary == "graph":
+            token = os.getenv("IG_ACCESS_TOKEN", "").strip()
+            ig_user_id = os.getenv("IG_USER_ID", "").strip()
+            if not token or not ig_user_id:
+                return []
+            resp = requests.get(
+                f"{GRAPH_BASE}/{ig_user_id}/media",
+                params={"fields": "id,caption,timestamp,media_type,permalink", "limit": limit, "access_token": token},
+                timeout=20,
+            ).json()
+            for m in resp.get("data", []):
+                dt_tz = _to_tashkent_dt(m.get("timestamp"))
+                results.append({
+                    "id": str(m.get("id", "")),
+                    "caption": (m.get("caption") or "").strip(),
+                    "date_str": dt_tz.strftime("%Y-%m-%d") if dt_tz else "",
+                    "time_str": dt_tz.strftime("%Y-%m-%d %H:%M:%S") if dt_tz else "",
+                    "permalink": m.get("permalink", ""),
+                })
+        else:
+            cl = _get_instagrapi_client()
+            medias = cl.user_medias(cl.user_id, amount=limit) or []
+            for m in medias:
+                dt_tz = _to_tashkent_dt(getattr(m, "taken_at", None))
+                code = getattr(m, "code", "") or ""
+                results.append({
+                    "id": str(getattr(m, "pk", "") or getattr(m, "id", "")),
+                    "caption": (getattr(m, "caption_text", None) or "").strip(),
+                    "date_str": dt_tz.strftime("%Y-%m-%d") if dt_tz else "",
+                    "time_str": dt_tz.strftime("%Y-%m-%d %H:%M:%S") if dt_tz else "",
+                    "permalink": f"https://www.instagram.com/reel/{code}/" if code else "",
+                })
+    except Exception as e:
+        log.warning(f"Oldingi Instagram postlarini olishda xato ({primary}): {e}")
+        print(f"[IG] Oldingi postlarni olishda ogohlantirish ({primary}): {e}", flush=True)
+    return results
+
+
+def has_posted_today_on_instagram(target_date_str: str = "") -> Tuple[bool, Optional[Dict[str, Any]]]:
+    """Bugun (Toshkent vaqti) Instagramda post allaqachon joylanganini tekshirish."""
+    if not get_active_backends():
+        return False, None
+    day_str = target_date_str or datetime.datetime.now(TZ_TASHKENT).strftime("%Y-%m-%d")
+    recent = fetch_recent_instagram_posts(limit=6)
+    for post in recent:
+        if post.get("date_str") == day_str:
+            return True, post
+    return False, None
+
+
 def create_and_publish_daily_video(
     topic: str = "",
     video_format: str = "auto",
     publish: bool = True,
 ) -> Dict[str, Any]:
     """
-    1. Yangi dasturlash Reels videosini yaratadi.
+    1. Oldingi postlarni Instagramdan o'qib, takrorlanmaydigan yangi Reels videosini yaratadi.
     2. Agar Instagram ulangan bo'lsa va publish=True bo'lsa — joylaydi.
     3. Natija ma'lumotlarini qaytaradi (Telegramga yuborish uchun ham tayyor).
     """
     print("[IG] Video yaratish va joylash jarayoni boshlandi...", flush=True)
-    gen = instagram_video.generate_programming_reel(custom_topic=topic, video_format=video_format)
+    existing_captions: List[str] = []
+    if get_active_backends():
+        recent_posts = fetch_recent_instagram_posts(limit=20)
+        existing_captions = [p["caption"] for p in recent_posts if p.get("caption")]
+        if existing_captions:
+            print(f"[IG] Takrorlanmaslik uchun Instagramdagi {len(existing_captions)} ta post tekshirildi.", flush=True)
+
+    gen = instagram_video.generate_programming_reel(
+        custom_topic=topic,
+        video_format=video_format,
+        existing_captions=existing_captions,
+    )
     video_path = gen["video_path"]
     cover_path = gen["cover_path"]
     topic_data = gen["topic"]
